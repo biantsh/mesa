@@ -153,10 +153,16 @@ fn main() {
     if embed::watchdog::run_if_asked() {
         return;
     }
-    let context = tauri::generate_context!();
+    let mut context = tauri::generate_context!();
     #[cfg(target_os = "linux")]
     xdg::set_up_gstreamer(&context.config().identifier);
     let data_dir = startup::data_dir(&context.config().identifier);
+    if startup::is_portable()
+        && let Some(dir) = &data_dir
+    {
+        context.config_mut().app.app_directories_override =
+            Some(tauri::utils::config::AppDirectoriesOverride::Root(dir.clone()));
+    }
     let claim = match data_dir.as_deref() {
         None => Some(instance::Claim::default()),
         Some(dir) => match instance::claim(dir) {
@@ -178,6 +184,12 @@ fn main() {
     let kept_previews = previews.clone();
     let managed_previews = previews.clone();
 
+    let autostart = tauri_plugin_autostart::Builder::new().args([startup::BACKGROUND_ARG]);
+    let autostart = if startup::is_portable() {
+        autostart.app_name(startup::PORTABLE_NAME)
+    } else {
+        autostart
+    };
     let builder = tauri::Builder::default();
     #[cfg(not(target_os = "macos"))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -193,10 +205,7 @@ fn main() {
                 })
                 .build(),
         )
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec![startup::BACKGROUND_ARG]),
-        ))
+        .plugin(autostart.build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
@@ -226,7 +235,7 @@ fn main() {
             if update::just_updated(&dir) {
                 main_window::keep_hidden_at_start(false);
             }
-            let previews_dir = match std::env::var_os("MESA_DATA_DIR").filter(|dir| !dir.is_empty()) {
+            let previews_dir = match startup::chosen_data_dir() {
                 Some(_) => dir.join("previews"),
                 None => app.path().app_cache_dir()?.join("previews"),
             };

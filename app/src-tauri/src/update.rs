@@ -29,6 +29,7 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 const OPEN_AFTER_FILE: &str = "updated-open-window";
+const RELEASES_URL: &str = "https://github.com/biantsh/mesa/releases/tag";
 
 #[derive(Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -53,6 +54,7 @@ pub struct Status {
     pub total: Option<u64>,
     pub error: Option<String>,
     pub asks_password: bool,
+    pub portable: bool,
 }
 
 type TrayMenu = (Menu<Wry>, Option<MenuItem<Wry>>);
@@ -68,6 +70,9 @@ pub struct Updates {
 pub fn available() -> bool {
     if cfg!(debug_assertions) {
         return false;
+    }
+    if crate::startup::is_portable() {
+        return true;
     }
     #[cfg(target_os = "macos")]
     {
@@ -145,10 +150,12 @@ pub fn just_updated(data_dir: &Path) -> bool {
 impl Updates {
     pub fn open(app: &AppHandle, data_dir: &Path) -> Self {
         let available = available();
+        let portable = crate::startup::is_portable();
         let status = Status {
             current: app.package_info().version.to_string(),
             available,
-            asks_password: available && asks_password(app),
+            asks_password: available && !portable && asks_password(app),
+            portable,
             ..Status::default()
         };
         Self {
@@ -308,6 +315,9 @@ pub fn open_dialog(app: &AppHandle) {
 
 pub async fn install(app: &AppHandle) -> Result<(), String> {
     let updates = app.state::<Updates>();
+    if crate::startup::is_portable() {
+        return open_release_page(app, &updates);
+    }
     let mut update = {
         let mut status = lock(&updates.status);
         let found = lock(&updates.found).clone();
@@ -375,4 +385,24 @@ pub async fn install(app: &AppHandle) -> Result<(), String> {
         return failed(format!("Couldn't install Mesa {version}."));
     }
     app.restart();
+}
+
+fn open_release_page(app: &AppHandle, updates: &Updates) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let version = {
+        let status = lock(&updates.status);
+        match (&status.version, status.state) {
+            (Some(version), State::Available) => version.clone(),
+            _ => return Err("There is no update to download.".into()),
+        }
+    };
+    let opened = app
+        .opener()
+        .open_url(format!("{RELEASES_URL}/v{version}"), None::<&str>);
+    let error = opened.as_ref().err().map(|e| {
+        eprintln!("Mesa: couldn't open the page of Mesa {version}: {e}");
+        format!("Couldn't open the download page of Mesa {version}.")
+    });
+    updates.change(app, |status| status.error = error.clone());
+    error.map_or(Ok(()), Err)
 }

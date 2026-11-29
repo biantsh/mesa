@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.3
+
+### Features
+
+- Mesa for Windows now also comes as a portable version. Unzip it anywhere and run it without installing. It also keeps all its data inside that folder.
+
+### Fixes
+
+- On computers with both integrated and dedicated graphics, Mesa now uses the dedicated graphics card. Thanks to DrScarab for the fix.
+
 ## v0.1.2
 
 ### Features

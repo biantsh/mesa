@@ -1,0 +1,199 @@
+---
+import Icon from "./Icon.astro";
+import { downloadDetails, downloadUrl } from "../downloads";
+
+interface Props {
+  id: string;
+  kinds: string[];
+}
+
+const { id, kinds } = Astro.props;
+---
+
+<div class="menu" id={id} role="menu" hidden>
+  {
+    kinds.map((kind) => {
+      const { label, note } = downloadDetails(kind);
+      return (
+        <a class="item" role="menuitem" href={downloadUrl(kind)}>
+          <Icon name="download" size={16} />
+          <span class="label">{label}</span>
+          {note && <span class="note">{note}</span>}
+        </a>
+      );
+    })
+  }
+</div>
+
+<script>
+  interface Pair {
+    toggle: HTMLButtonElement;
+    menu: HTMLElement;
+  }
+
+  const pairs: Pair[] = [...document.querySelectorAll<HTMLButtonElement>("[data-menu-toggle]")].flatMap((toggle) => {
+    const menu = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    return menu ? [{ toggle, menu }] : [];
+  });
+
+  function itemsOf({ menu }: Pair) {
+    return [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  }
+
+  function close(pair: Pair, refocus = false) {
+    if (pair.menu.hidden) return;
+    pair.menu.hidden = true;
+    pair.toggle.setAttribute("aria-expanded", "false");
+    if (refocus) pair.toggle.focus();
+  }
+
+  function open(pair: Pair, focusItem?: "first" | "last") {
+    for (const other of pairs) if (other !== pair) close(other);
+    pair.menu.hidden = false;
+    pair.toggle.setAttribute("aria-expanded", "true");
+    if (focusItem) itemsOf(pair).at(focusItem === "first" ? 0 : -1)?.focus();
+  }
+
+  for (const pair of pairs) {
+    pair.toggle.addEventListener("click", () => (pair.menu.hidden ? open(pair) : close(pair)));
+
+    pair.toggle.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        open(pair, event.key === "ArrowDown" ? "first" : "last");
+      } else if (event.key === "Escape") {
+        close(pair);
+      }
+    });
+
+    pair.menu.addEventListener("keydown", (event) => {
+      const items = itemsOf(pair);
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close(pair, true);
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        items[(at + step + items.length) % items.length]?.focus();
+      } else if (event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        items.at(event.key === "Home" ? 0 : -1)?.focus();
+      } else if (event.key === "Tab") {
+        close(pair);
+      }
+    });
+
+    pair.menu.addEventListener("click", () => close(pair));
+  }
+
+  document.addEventListener("click", (event) => {
+    const target = event.target as Node;
+    for (const pair of pairs) {
+      if (!pair.toggle.contains(target) && !pair.menu.contains(target)) close(pair);
+    }
+  });
+
+  function overflowPastPage() {
+    const pageEnd = document.documentElement.getBoundingClientRect().bottom + window.scrollY;
+    let overflow = 0;
+    for (const { toggle, menu } of pairs) {
+      if (!toggle.offsetParent) continue;
+      menu.style.visibility = "hidden";
+      menu.hidden = false;
+      const box = menu.getBoundingClientRect();
+      const gap = box.top - toggle.getBoundingClientRect().bottom;
+      overflow = Math.max(overflow, box.bottom + window.scrollY + gap - pageEnd);
+      menu.hidden = true;
+      menu.style.visibility = "";
+    }
+    return overflow;
+  }
+
+  function reserveRoom() {
+    const root = document.documentElement;
+    const wereOpen = pairs.filter(({ menu }) => !menu.hidden);
+    for (const { menu } of wereOpen) menu.hidden = true;
+    root.style.removeProperty("--menu-overflow");
+    let reserved = 0;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const overflow = overflowPastPage();
+      if (overflow <= 0.01) break;
+      reserved += overflow;
+      root.style.setProperty("--menu-overflow", `${reserved}px`);
+    }
+    for (const { menu } of wereOpen) menu.hidden = false;
+  }
+
+  let reserving = false;
+  function reserveSoon() {
+    if (reserving) return;
+    reserving = true;
+    requestAnimationFrame(() => {
+      reserving = false;
+      reserveRoom();
+    });
+  }
+
+  let measuredWidth = window.innerWidth;
+  reserveRoom();
+  document.fonts.ready.then(reserveSoon);
+  window.addEventListener("resize", () => {
+    if (window.innerWidth === measuredWidth) return;
+    measuredWidth = window.innerWidth;
+    reserveSoon();
+  });
+</script>
+
+<style>
+  .menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    left: 0;
+    z-index: 5;
+    padding: 6px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-menu);
+    text-align: left;
+  }
+
+  .item {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 2px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    color: var(--color-text);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.4;
+    text-decoration: none;
+  }
+
+  .label {
+    white-space: nowrap;
+  }
+
+  .note {
+    grid-column: 2;
+    color: var(--color-text-muted);
+    font-size: 13px;
+    font-weight: 400;
+  }
+
+  .item:hover,
+  .item:focus-visible {
+    background: var(--color-hover-bg);
+    outline: none;
+  }
+
+  .item :global(svg) {
+    flex: none;
+    color: var(--color-text-muted);
+  }
+</style>

@@ -34,6 +34,7 @@ export function UpdateDialog({ open, status, onInstall, onClose }: Props) {
           <div className={confirm.body}>
             {status.notes && <ReleaseNotes notes={status.notes} />}
             {status.asksPassword && <p>Installing it will ask for an administrator's password.</p>}
+            {status.portable && <p>To update, quit Mesa and unzip the new version over this folder. Your index and settings in its data folder stay as they are.</p>}
             {status.error && !busy && (
               <p className={styles.error} role="alert">
                 {status.error}
@@ -46,7 +47,7 @@ export function UpdateDialog({ open, status, onInstall, onClose }: Props) {
                 Not Now
               </Button>
               <Button variant="primary" onClick={onInstall} disabled={busy || state !== "available"}>
-                Install and Restart
+                {status.portable ? "Download" : "Install and Restart"}
               </Button>
             </div>
             {busy && <Progress status={status} />}

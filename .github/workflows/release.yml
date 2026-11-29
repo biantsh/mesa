@@ -113,6 +113,11 @@ jobs:
         run: |
           mkdir out
           cp app/src-tauri/target/release/bundle/nsis/*-setup.exe{,.sig} out/
+          mkdir -p portable/Mesa
+          cp app/src-tauri/target/release/mesa-app.exe app/src-tauri/runtime/ocr/*.dll portable/Mesa/
+          cp -r app/src-tauri/runtime/llama portable/Mesa/llama
+          touch portable/Mesa/portable
+          (cd portable && 7z a -tzip "../out/Mesa_${VERSION}_x64_portable.zip" Mesa)
           ls -l out
 
       - name: Upload for signing

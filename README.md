@@ -79,15 +79,13 @@ Get the latest version from the [Releases page](https://github.com/biantsh/mesa/
 
 | System | Requirements | Download |
 |---|---|---|
-| **Windows** | Windows 10 or 11, x64 | `.exe` installer |
+| **Windows** | Windows 10 or 11, x64 | `.exe` installer or portable `.zip` |
 | **macOS** | macOS 13 or later, Apple silicon | `.dmg` disk image |
 | **Linux** | Ubuntu 22.04 or later, or equivalent, x64 | `.deb`, `.rpm` or `.AppImage` |
 
 When the app first starts, it downloads its models. Then, on the *Index* page, choose what to include: everything in your user folder, or specific folders and file types in the advanced view.
 
 Indexing runs in the background at low priority by default, so it doesn't slow down your other processes.
-
-Mesa starts in the background when you sign in, so search is always ready. You can turn this off in the settings.
 
 ## Build from source
 
@@ -137,13 +135,6 @@ npm run tauri dev       # run in development mode
 ```
 
 To build installers for your system, run `npm run tauri build`.
-
-### Graphics cards
-
-On Windows and Linux, llama.cpp is built with its Vulkan backend, which uses any GPU the Vulkan
-driver exposes, including Intel Arc cards. When a machine has both an integrated GPU and a discrete
-one, Mesa picks the discrete one. To override that, set `MESA_LLAMA_DEVICE` to a device id from
-`llama-server --list-devices` (for example `Vulkan1`), an index, or part of the card's name.
 
 ## License
 

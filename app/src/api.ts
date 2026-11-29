@@ -205,6 +205,7 @@ export interface UpdateStatus {
   total: number | null;
   error: string | null;
   asksPassword: boolean;
+  portable: boolean;
 }
 
 export interface HotkeyParts {

@@ -1,4 +1,7 @@
-use std::path::PathBuf;
+use std::{
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 
 use tauri::AppHandle;
 #[cfg(not(target_os = "linux"))]
@@ -8,12 +11,37 @@ use crate::settings::{Settings, SettingsStore};
 
 pub const BACKGROUND_ARG: &str = "--background";
 pub const SEARCH_ARG: &str = "--search";
+pub const PORTABLE_NAME: &str = "Mesa Portable";
+const PORTABLE_MARKER: &str = "portable";
+const PORTABLE_DATA: &str = "data";
 
 pub fn data_dir(identifier: &str) -> Option<PathBuf> {
-    match std::env::var_os("MESA_DATA_DIR").filter(|dir| !dir.is_empty()) {
-        Some(dir) => Some(PathBuf::from(dir)),
-        None => dirs::data_dir().map(|dir| dir.join(identifier)),
-    }
+    chosen_data_dir().or_else(|| dirs::data_dir().map(|dir| dir.join(identifier)))
+}
+
+pub fn chosen_data_dir() -> Option<PathBuf> {
+    std::env::var_os("MESA_DATA_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| portable_data_dir().map(Path::to_path_buf))
+}
+
+fn portable_data_dir() -> Option<&'static Path> {
+    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
+    FOUND
+        .get_or_init(|| {
+            let exe = std::env::current_exe().ok()?;
+            portable_data_in(exe.parent()?)
+        })
+        .as_deref()
+}
+
+pub fn is_portable() -> bool {
+    portable_data_dir().is_some()
+}
+
+fn portable_data_in(folder: &Path) -> Option<PathBuf> {
+    (cfg!(windows) && folder.join(PORTABLE_MARKER).is_file()).then(|| folder.join(PORTABLE_DATA))
 }
 
 pub fn another_launch(app: &AppHandle, args: &[String]) {
@@ -55,6 +83,9 @@ pub fn stay_out_of_relaunch_at_login() {
 fn can_change() -> bool {
     if cfg!(debug_assertions) {
         return false;
+    }
+    if is_portable() {
+        return true;
     }
     #[cfg(windows)]
     if tauri::utils::platform::bundle_type().is_none() {
@@ -101,7 +132,8 @@ fn at_start_does(made: bool, kept: bool, system: Option<bool>) -> AtStart {
 
 pub fn at_start(app: &AppHandle, settings: &SettingsStore) {
     let kept = settings.get();
-    let does = at_start_does(kept.sign_in_entry_made, kept.start_at_sign_in, system_says(app));
+    let wanted = kept.start_at_sign_in && !is_portable();
+    let does = at_start_does(kept.sign_in_entry_made, wanted, system_says(app));
     if does == AtStart::Nothing {
         return;
     }
@@ -356,6 +388,20 @@ pub fn not_installed(exe: &std::path::Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn portable_needs_the_marker_beside_the_program() {
+        let folder = std::env::temp_dir().join(format!("mesa-portable-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(portable_data_in(&folder), None);
+        std::fs::create_dir_all(folder.join(PORTABLE_MARKER)).unwrap();
+        assert_eq!(portable_data_in(&folder), None);
+        std::fs::remove_dir(folder.join(PORTABLE_MARKER)).unwrap();
+        std::fs::write(folder.join(PORTABLE_MARKER), b"").unwrap();
+        assert_eq!(portable_data_in(&folder), Some(folder.join(PORTABLE_DATA)));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn linux_entry_quotes_path() {

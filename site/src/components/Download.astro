@@ -2,6 +2,7 @@
 import Icon from "./Icon.astro";
 import { PLATFORMS } from "../platforms";
 import { downloadUrl } from "../downloads";
+import DownloadMenu from "./DownloadMenu.astro";
 
 interface Props {
   end?: boolean;
@@ -18,22 +19,30 @@ function others(id: string) {
   {
     PLATFORMS.map((platform) => (
       <div class="choice" data-for={platform.id}>
-        <div class:list={["group primary", { several: platform.installers.length > 1 }]}>
-          {platform.installers.map((kind, i) =>
-            i === 0 ? (
-              <a class="button primary large" href={downloadUrl(kind)}>
-                <Icon name="download" size={18} />
-                <span>
-                  Download<span class="for-os"> for {platform.name}</span>
-                </span>
-                <span class="kind">{kind}</span>
-              </a>
-            ) : (
-              <a class="button primary large" href={downloadUrl(kind)}>
-                {kind}
-              </a>
-            ),
-          )}
+        <div class="split">
+          <div class="group primary">
+            <a class="button primary large" href={downloadUrl(platform.installers[0])}>
+              <Icon name="download" size={18} />
+              <span>
+                Download<span class="for-os"> for {platform.name}</span>
+              </span>
+              <span class="kind">{platform.installers[0]}</span>
+            </a>
+            {platform.installers.length > 1 && (
+              <button
+                class="button primary large more"
+                type="button"
+                aria-label={`More downloads for ${platform.name}`}
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls={`more-downloads-${platform.id}`}
+                data-menu-toggle
+              >
+                <Icon name="chevronDown" size={18} />
+              </button>
+            )}
+          </div>
+          {platform.installers.length > 1 && <DownloadMenu id={`more-downloads-${platform.id}`} kinds={platform.installers.slice(1)} />}
         </div>
         <p class="meta">
           MIT License<span class="separator" aria-hidden="true"></span>Also for{" "}
@@ -74,22 +83,14 @@ function others(id: string) {
     opacity: 0.75;
   }
 
-  @media (max-width: 480px) {
-    .group.several .for-os {
-      display: none;
-    }
-
-    .group.several .button {
-      padding: 0 14px;
-    }
+  .split {
+    position: relative;
   }
 
-  .end .group.several .for-os {
-    display: none;
-  }
-
-  .end .group.several .button {
-    padding: 0 16px;
+  .button.more {
+    flex: none;
+    aspect-ratio: 1;
+    padding: 0;
   }
 
   .meta {

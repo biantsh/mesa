@@ -306,13 +306,13 @@ const description = "Find anything in your files using any combination of clues:
   .rest-end {
     --end-space: calc(var(--section-space) * 0.5 + 26px);
     flex: 1 0 auto;
-    min-height: calc(var(--section-space) * 0.3);
+    min-height: calc(var(--section-space) * 0.3 + var(--menu-overflow, 0px));
     max-height: var(--end-space);
   }
 
   @media (max-width: 760px) {
     .rest-end {
-      min-height: var(--end-space);
+      min-height: calc(var(--end-space) + var(--menu-overflow, 0px));
     }
   }
 
