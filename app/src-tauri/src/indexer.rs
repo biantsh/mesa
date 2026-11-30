@@ -72,7 +72,8 @@ pub fn work(shared: &Shared) {
 
 fn starts_shallow(file: &ScannedFile, reads_text: bool) -> bool {
     match file.category {
-        Category::Video | Category::Audio | Category::Document => true,
+        Category::Video => crate::embed::video_frames(),
+        Category::Audio | Category::Document => true,
         Category::Image => reads_text,
         Category::Code => file.size > SMALL_CODE_BYTES,
     }

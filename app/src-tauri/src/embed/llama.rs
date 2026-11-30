@@ -37,7 +37,7 @@ const SERVER: &str = if cfg!(windows) {
 };
 
 const SLOTS: usize = 8;
-const TOKENS_PER_SLOT: usize = 2048;
+const TOKENS_PER_SLOT: usize = 8192;
 const START_TIMEOUT: Duration = Duration::from_secs(180);
 const PORT_TRIES: usize = 3;
 const PORT_TAKEN: &str = "couldn't bind HTTP server socket";
@@ -336,6 +336,18 @@ impl LlamaServer {
     }
 }
 
+fn video_mime(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(b"\x1aE\xdf\xa3") {
+        "video/x-matroska"
+    } else if bytes.get(4..8) == Some(b"ftyp") {
+        "video/mp4"
+    } else if bytes.starts_with(b"RIFF") {
+        "video/x-msvideo"
+    } else {
+        "video/mp4"
+    }
+}
+
 fn request(connection: &Connection, batch: &[&Prepared]) -> Result<Result<Vec<Vec<f32>>, String>, String> {
     let inputs: Vec<Value> = batch
         .iter()
@@ -348,6 +360,19 @@ fn request(connection: &Connection, batch: &[&Prepared]) -> Result<Result<Vec<Ve
                 "type": "input_audio",
                 "input_audio": {"data": STANDARD.encode(bytes), "format": "wav"},
             }]}),
+            Prepared::Video { bytes, sound } => {
+                let mut content = vec![json!({
+                    "type": "video_url",
+                    "video_url": {"url": format!("data:{};base64,{}", video_mime(bytes), STANDARD.encode(bytes))},
+                })];
+                if let Some(sound) = sound {
+                    content.push(json!({
+                        "type": "input_audio",
+                        "input_audio": {"data": STANDARD.encode(sound), "format": "wav"},
+                    }));
+                }
+                json!({"content": content})
+            }
             Prepared::Text(text) => json!({"content": [{"type": "text", "text": text}]}),
         })
         .collect();
@@ -722,6 +747,7 @@ fn start(locations: &Locations, device: Device, pinned: Option<&str>) -> Result<
         .args(["-np", &SLOTS.to_string(), "-c", &(SLOTS * TOKENS_PER_SLOT).to_string()])
         .args(["-b", &TOKENS_PER_SLOT.to_string(), "-ub", &TOKENS_PER_SLOT.to_string()])
         .args(["--image-min-tokens", "1", "--image-max-tokens", "1024"])
+        .args(["--video-fps", "1"])
         .args(["-t", &threads, "-tb", &threads])
         .args(["--host", "127.0.0.1", "--port", &port.to_string()])
         .env("LLAMA_API_KEY", &key)
@@ -850,6 +876,14 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn video_types_are_guessed_from_their_first_bytes() {
+        assert_eq!(video_mime(b"\x1aE\xdf\xa3rest"), "video/x-matroska");
+        assert_eq!(video_mime(b"\0\0\0\x18ftypmp42"), "video/mp4");
+        assert_eq!(video_mime(b"RIFF\0\0\0\0AVI "), "video/x-msvideo");
+        assert_eq!(video_mime(b"something else"), "video/mp4");
+    }
 
     #[test]
     fn replies_reordered_by_index() {

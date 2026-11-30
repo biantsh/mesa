@@ -4,6 +4,8 @@
 
 ### Features
 
+- Videos are now sent to the model whole, with their soundtrack, instead of being split into separate frames. Set `MESA_VIDEO_FRAMES=1` to keep the old frame-by-frame indexing.
+
 - Mesa for Windows now also comes as a portable version. Unzip it anywhere and run it without installing. It also keeps all its data inside that folder.
 
 ### Fixes

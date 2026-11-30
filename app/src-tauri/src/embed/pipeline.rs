@@ -942,6 +942,11 @@ mod tests {
                     Prepared::Text(text) if text.contains("refuse") => Err("it wouldn't".into()),
                     Prepared::Text(text) => Ok(vec![text.len() as f32; DIMS + 10]),
                     Prepared::Image(bytes) | Prepared::Audio(bytes) => Ok(vec![bytes.len() as f32; DIMS + 10]),
+                    Prepared::Video { bytes, sound } => Ok(vec![
+                        bytes.len() as f32
+                            + sound.as_ref().map_or(0, Vec::len) as f32;
+                        DIMS + 10
+                    ]),
                 })
                 .collect())
         }

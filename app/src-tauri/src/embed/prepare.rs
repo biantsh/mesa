@@ -10,6 +10,7 @@ pub type ReadText<'a> = Option<&'a mut dyn FnMut(u64, Vec<u8>, u32, u32)>;
 pub enum Prepared {
     Image(Vec<u8>),
     Audio(Vec<u8>),
+    Video { bytes: Vec<u8>, sound: Option<Vec<u8>> },
     Text(String),
 }
 
@@ -85,10 +86,23 @@ pub fn is_supported(item: &Item) -> bool {
 
 pub fn overview_pieces(path: &Path) -> Option<usize> {
     match kind(path, code::is_code_path(path)) {
-        Some(Kind::Video) => Some(super::overview::VIDEO_PIECES),
+        Some(Kind::Video) => Some(if video_frames() {
+            super::overview::VIDEO_PIECES
+        } else {
+            1
+        }),
         Some(Kind::Sound) => Some(super::overview::SOUND_PIECES),
         _ => None,
     }
+}
+
+/// Whether videos should still be split into separate frames, the way Mesa did before it sent whole videos to the
+/// model. Set `MESA_VIDEO_FRAMES=1` to keep that older behaviour.
+pub fn video_frames() -> bool {
+    std::env::var_os("MESA_VIDEO_FRAMES").is_some_and(|value| {
+        let value = value.to_string_lossy().trim().to_ascii_lowercase();
+        !value.is_empty() && !matches!(value.as_str(), "0" | "false" | "no" | "off")
+    })
 }
 
 pub fn prepare(
@@ -191,6 +205,9 @@ fn read(
 
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 fn video(path: &Path, emit: &mut dyn FnMut(Unit) -> bool) -> Result<(), String> {
+    if !video_frames() {
+        return whole_video(path, emit);
+    }
     let stopped = std::cell::Cell::new(false);
     let mut handed = |unit: Unit| {
         let wanted = emit(unit);
@@ -211,6 +228,22 @@ fn video(path: &Path, emit: &mut dyn FnMut(Unit) -> bool) -> Result<(), String> 
         (Err(why), Err(_)) => Err(why),
         _ => Ok(()),
     }
+}
+
+const SOUNDTRACK_SECONDS: f64 = 30.0;
+
+/// Reads the video and its soundtrack into one input, so the model can see and hear the video as a whole.
+fn whole_video(path: &Path, emit: &mut dyn FnMut(Unit) -> bool) -> Result<(), String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("can't read the video: {e}"))?;
+    if bytes.is_empty() {
+        return Err("the video is empty".into());
+    }
+    let sound = audio::soundtrack(path, SOUNDTRACK_SECONDS);
+    emit(Unit {
+        locator: 0,
+        input: Prepared::Video { bytes, sound },
+    });
+    Ok(())
 }
 
 pub const MOST_PIECES: usize = 8;
@@ -283,6 +316,12 @@ fn sample_unguarded(
         },
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         Some(Kind::Video) => {
+            if !video_frames() {
+                if from == 0 {
+                    read(item, code, None, emit, &mut String::new())?;
+                }
+                return Ok(1);
+            }
             let wanted = wanted(MOST_PIECES);
             let stopped = std::cell::Cell::new(false);
             let mut sent = 0;
@@ -466,6 +505,28 @@ mod tests {
         assert_eq!(kind(Path::new("Moby Dick.EPUB")), Some(Kind::Epub));
         assert_eq!(kind(Path::new("setup.exe")), None);
         assert_eq!(kind(Path::new("README")), None);
+    }
+
+    #[test]
+    fn a_whole_video_is_one_unit() {
+        let dir = std::env::temp_dir().join("mesa-prepare-video");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("clip.mp4");
+        let bytes: Vec<u8> = [0, 0, 0, 24, b'f', b't', b'y', b'p', 1, 2, 3, 4].into();
+        std::fs::write(&path, &bytes).unwrap();
+        let mut units = Vec::new();
+        whole_video(&path, &mut |unit| {
+            units.push(unit);
+            true
+        })
+        .unwrap();
+        assert_eq!(units.len(), 1);
+        assert_eq!(units[0].locator, 0);
+        let Prepared::Video { bytes: read, .. } = &units[0].input else {
+            panic!("expected a video")
+        };
+        assert_eq!(read, &bytes);
     }
 
     #[test]
