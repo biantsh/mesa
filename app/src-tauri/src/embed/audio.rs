@@ -176,6 +176,61 @@ pub fn length(path: &Path) -> Option<f64> {
     }
 }
 
+/// The whole soundtrack of a file, up to `most_seconds`, as one mono 16 kHz WAV.
+/// Videos with no sound give `None`.
+pub fn soundtrack(path: &Path, most_seconds: f64) -> Option<Vec<u8>> {
+    let limit = (most_seconds.max(0.0) * RATE as f64) as usize;
+    if limit == 0 {
+        return None;
+    }
+    let mut samples = Vec::<i16>::with_capacity(limit);
+    let mut take = |sound: &[f32]| -> bool {
+        let left = limit - samples.len();
+        samples.extend(
+            sound
+                .iter()
+                .take(left)
+                .map(|sample| (sample.clamp(-1.0, 1.0) * 32767.0).round() as i16),
+        );
+        samples.len() < limit
+    };
+    let mut decoded = false;
+    if let Ok(mut sound) = Sound::open(path) {
+        let mut buffer = Vec::new();
+        loop {
+            match sound.next(&mut buffer) {
+                Ok(true) => {
+                    if buffer.is_empty() {
+                        continue;
+                    }
+                    decoded = true;
+                    if !take(&buffer) {
+                        break;
+                    }
+                }
+                _ => break,
+            }
+        }
+        sound.finish(&mut buffer);
+        if !buffer.is_empty() {
+            decoded = true;
+            take(&buffer);
+        }
+    }
+    if !decoded {
+        let mut heard = false;
+        let _ = system_sound(path, 0.0, Some(most_seconds), &mut |sound| {
+            if sound.is_empty() {
+                return true;
+            }
+            heard = true;
+            take(sound)
+        });
+        decoded = heard;
+    }
+    decoded.then(|| wav(&samples))
+}
+
 pub fn clips_at(path: &Path, starts: &[f64], emit: Emit) -> Result<(), String> {
     match Sound::open(path) {
         Ok(mut sound) => sound.clips_at(starts, emit),

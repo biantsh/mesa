@@ -49,8 +49,10 @@ When a file is indexed, it turns into one or more of those vectors:
 
 - **Documents** and **code** are split into passages, and each passage gets its own vector.
 - **Pictures** get a vector for what they show. Text in them, like screenshots and scans, is read with [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)'s PP-OCRv6 models, so you can search for it too.
-- **Videos** are sampled about every 10 seconds, and each frame gets a vector.
+- **Videos** are sent to the model as whole videos, with their soundtrack, and get one vector for what happens in them.
 - **Audio** is cut into short clips spread across the recording.
+
+To index videos frame by frame, the way older versions did, set `MESA_VIDEO_FRAMES=1`.
 
 When you search, Mesa parses your natural language prompt into a structured query. *"photo of my dog at the beach in 2024"* becomes:
 

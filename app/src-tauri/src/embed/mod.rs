@@ -53,7 +53,7 @@ pub(crate) use opendocument::is_encrypted;
 #[cfg(target_os = "linux")]
 pub use picture::decode_within_limits;
 pub use pipeline::{GENTLE_SLOWDOWN, Pipeline};
-pub use prepare::{MOST_PIECES, Prepared, ReadText, Unit, passages, prepare, sample};
+pub use prepare::{MOST_PIECES, Prepared, ReadText, Unit, passages, prepare, sample, video_frames};
 #[cfg(target_os = "linux")]
 pub use raw::{EXTENSIONS as RAW_EXTENSIONS, decode as raw_photo};
 
@@ -70,7 +70,7 @@ pub fn video_frame(path: &std::path::Path) -> Option<Vec<u8>> {
     frame
 }
 
-pub const MODEL_NAME: &str = "google/embeddinggemma-2, Q8_0, llama.cpp, 140 image tokens, 256 dimensions; pictures, video frames, 30 s of sound, passages of text";
+pub const MODEL_NAME: &str = "google/embeddinggemma-2, Q8_0, llama.cpp, 140 image tokens, 256 dimensions; pictures, whole videos and their sound, 30 s of sound, passages of text";
 pub const IMAGE_TOKENS: u32 = 140;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

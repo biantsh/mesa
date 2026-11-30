@@ -16,12 +16,23 @@ const GAP: &str = "\n\u{2026}\n";
 
 pub fn of_samples(units: Vec<Unit>) -> Option<Unit> {
     let (mut frames, mut clips) = (Vec::new(), Vec::new());
+    let mut video = None;
     for unit in units {
-        match unit.input {
-            Prepared::Image(bitmap) => frames.push((unit.locator, bitmap)),
-            Prepared::Audio(wav) => clips.push((unit.locator, wav)),
+        let Unit { locator, input } = unit;
+        match input {
+            Prepared::Image(bitmap) => frames.push((locator, bitmap)),
+            Prepared::Audio(wav) => clips.push((locator, wav)),
+            Prepared::Video { bytes, sound } => {
+                video.get_or_insert(Unit {
+                    locator,
+                    input: Prepared::Video { bytes, sound },
+                });
+            }
             Prepared::Text(_) => {}
         }
+    }
+    if let Some(video) = video {
+        return Some(video);
     }
     frames.sort_by_key(|(locator, _)| *locator);
     clips.sort_by_key(|(locator, _)| *locator);
@@ -257,6 +268,25 @@ mod tests {
             text.chars().count()
                 <= "title: notes.md | text: ".len() + documents::PASSAGE_CHARS + 2 * GAP.chars().count()
         );
+    }
+
+    #[test]
+    fn a_whole_video_is_kept_as_it_is() {
+        let units = vec![unit(
+            7,
+            Prepared::Video {
+                bytes: vec![1, 2, 3],
+                sound: Some(vec![4, 5]),
+            },
+        )];
+        let Some(Unit {
+            locator: 7,
+            input: Prepared::Video { bytes, sound },
+        }) = of_samples(units)
+        else {
+            panic!("expected the video")
+        };
+        assert_eq!((bytes, sound), (vec![1, 2, 3], Some(vec![4, 5])));
     }
 
     #[test]

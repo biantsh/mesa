@@ -298,6 +298,9 @@ impl Call {
                 match &unit.input {
                     Prepared::Image(bytes) => out.u8(0).bytes(bytes),
                     Prepared::Audio(bytes) => out.u8(1).bytes(bytes),
+                    Prepared::Video { bytes, sound } => out.u8(3).bytes(bytes).option(sound, |out, sound| {
+                        out.bytes(sound);
+                    }),
                     Prepared::Text(text) => out.u8(2).str(text),
                 };
             }
@@ -323,6 +326,10 @@ impl Call {
                     0 => Prepared::Image(input.bytes()?),
                     1 => Prepared::Audio(input.bytes()?),
                     2 => Prepared::Text(input.str()?),
+                    3 => Prepared::Video {
+                        bytes: input.bytes()?,
+                        sound: input.option(In::bytes)?,
+                    },
                     _ => return None,
                 };
                 Call::Unit(Unit { locator, input })
@@ -608,6 +615,20 @@ mod tests {
             Call::Unit(Unit {
                 locator: 0,
                 input: Prepared::Audio(vec![]),
+            }),
+            Call::Unit(Unit {
+                locator: 6,
+                input: Prepared::Video {
+                    bytes: vec![1, 2, 3],
+                    sound: Some(vec![4, 5]),
+                },
+            }),
+            Call::Unit(Unit {
+                locator: 7,
+                input: Prepared::Video {
+                    bytes: vec![6, 7],
+                    sound: None,
+                },
             }),
             Call::Unit(Unit {
                 locator: 1,
